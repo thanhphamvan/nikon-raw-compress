@@ -15,7 +15,7 @@ It comes as a command, a gallery window for browsing and unpacking photos, and a
 > [!WARNING]
 > This is a personal project, tested on photos from a handful of cameras. It can delete your originals if you ask it to. **Keep a backup**, and start with a copy of one folder.
 
-## How it works, for a 10-year-old
+## How it works
 
 1. **A photo is a wall of numbers.** Each tiny square has one number that says how bright it is. One photo has about 45 million of them.
 2. **We play a guessing game.** Squares next to each other are usually almost the same. If the neighbours say 51, 52 and 51, you'd guess 52.
