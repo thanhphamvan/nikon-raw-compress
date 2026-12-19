@@ -1,0 +1,24 @@
+[package]
+name = "nefz-core"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "_core"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# Python bindings; off by default so `cargo test` needs no Python
+python = ["dep:pyo3"]
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+
+[dependencies]
+lepton_jpeg = "0.5.8"
+# without its "optimization" feature this crate forbids unsafe code
+lzma-rust2 = { version = "0.26.1", default-features = false, features = ["std", "encoder"] }
+pyo3 = { version = "0.30.1", features = ["abi3-py312", "extension-module"], optional = true }
+rayon = "1.12.0"
+sha2 = "0.11.3"

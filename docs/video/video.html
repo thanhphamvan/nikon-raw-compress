@@ -1,0 +1,124 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+<style>html,body{margin:0;background:#FFD23F;overflow:hidden}canvas{display:block}</style></head><body><canvas id="c" width="1920" height="1080"></canvas>
+<script>
+const g = document.getElementById('c').getContext('2d');
+const Y='#FFD23F', INK='#1B1B2F', W='#FFFFFF', TEAL='#12A594', CORAL='#F2545B', SOFT='#FFE58A';
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)), lerp=(a,b,p)=>a+(b-a)*p;
+const ease=x=>{x=clamp(x);return x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2};
+const back=x=>{x=clamp(x);const c=1.5;return 1+(c+1)*Math.pow(x-1,3)+c*Math.pow(x-1,2)};  // small overshoot
+const P=(t,a,d=.5)=>ease((t-a)/d), POP=(t,a,d=.4)=>t<a?0:back((t-a)/d);
+function rng(s){return()=>{s=s+0x6d2b79f5|0;let x=Math.imul(s^s>>>15,1|s);x=x+Math.imul(x^x>>>7,61|x)^x;return((x^x>>>14)>>>0)/4294967296}}
+// ---------- the picture: drawn by code, 24 x 14 squares
+const NX=24, NY=14, pic=[], num=[];
+{ const r=rng(11);
+  for(let y=0;y<NY;y++){pic.push([]);num.push([]);for(let x=0;x<NX;x++){
+    let c, v; const n=Math.round((r()-.5)*3);
+    const hill=9.2+1.6*Math.sin(x*.42+.6), hill2=11.3+1.0*Math.sin(x*.5+3);
+    const sun=Math.hypot(x-18,y-3.4);
+    if(sun<2.4){c=[255,196,0];v=88}
+    else{const k=y/10;c=[lerp(86,190,k),lerp(170,225,k),lerp(235,250,k)];v=48+y*1.6+ (sun<4?3:0)}
+    if(y>hill){c=[80,170,90];v=40-(y-hill)*1.5}
+    if(y>hill2){c=[45,125,75];v=28-(y-hill2)*1.2}
+    if(x>=5&&x<=9&&y>=8&&y<=10){c=[250,245,235];v=80} // house
+    if(y===7&&x>=5&&x<=9||y===6&&x>=6&&x<=8||y===5&&x===7){c=[226,74,68];v=36}
+    if(x===7&&y>=9&&y<=10){c=[120,72,48];v=20}
+    const j=n*2; pic[y].push(`rgb(${c.map(q=>Math.round(clamp(q+j,0,255))).join()})`); num[y].push(Math.round(clamp(v+n,0,99)));
+  }}}
+// the real game: guess = left + above - above-left, kept between left and above
+const guess=(y,x)=>{const a=x?num[y][x-1]:(y?num[y-1][x]:50),b=y?num[y-1][x]:a,c=x&&y?num[y-1][x-1]:a;
+  return c>=Math.max(a,b)?Math.min(a,b):c<=Math.min(a,b)?Math.max(a,b):a+b-c};
+const sign=v=>v>0?'+'+v:v<0?'−'+(-v):'0';
+// ---------- drawing
+function rr(x,y,w,h,r){g.beginPath();g.roundRect(x,y,w,h,r)}
+function txt(s,x,y,size,col=INK,al='center',wt=600){g.font=`${wt} ${size}px Fredoka`;g.fillStyle=col;g.textAlign=al;g.textBaseline='middle';g.fillText(s,x,y+size*.04)}
+function tile(cx,cy,s,o={}){const k=o.k??1;if(k<=0)return;g.save();g.translate(cx,cy);if(o.rot)g.rotate(o.rot);g.scale(k*(o.sx??1),k);
+  rr(-s/2+s*.03,-s/2+s*.07,s,s,s*.18);g.fillStyle=INK;g.fill();
+  rr(-s/2,-s/2,s,s,s*.18);g.fillStyle=o.fill||W;g.fill();g.lineWidth=Math.max(3,s*.045);g.strokeStyle=INK;g.stroke();
+  if(o.text!==undefined)txt(o.text,0,0,s*(o.ts||.5),o.col||INK);g.restore()}
+function buddy(cx,cy,s,t,o={}){const bob=Math.sin(t*Math.PI*2)*s*.02;g.save();g.translate(cx,cy+bob);g.rotate((o.tilt||0));
+  g.strokeStyle=INK;g.lineWidth=s*.05;g.lineCap='round';
+  for(const d of[-1,1]){g.beginPath();g.moveTo(d*s*.2,s*.45);g.lineTo(d*s*.22,s*.68-bob);g.stroke()}
+  g.beginPath();g.moveTo(-s*.5,s*.1);g.lineTo(-s*.68,s*(.25-.35*(o.cheer||0)));g.moveTo(s*.5,s*.1);g.lineTo(s*.68,s*(.25-.35*(o.cheer||0)));g.stroke();
+  rr(-s/2,-s/2,s,s,s*.2);g.fillStyle=o.fill||TEAL;g.fill();g.lineWidth=s*.045;g.stroke();
+  const blink=(t%3.1)>2.98?.12:1,lx=(o.lx||0)*s*.05,ly=(o.ly||0)*s*.05;
+  for(const d of[-1,1]){g.fillStyle=W;g.beginPath();g.ellipse(d*s*.18,-s*.08,s*.115,s*.135*blink,0,0,7);g.fill();g.fillStyle=INK;g.beginPath();g.ellipse(d*s*.18+lx,-s*.08+ly,s*.058,s*.068*blink,0,0,7);g.fill()}
+  g.beginPath();g.lineWidth=s*.04;if(o.mouth==='o'){g.ellipse(0,s*.23,s*.06,s*.075,0,0,7);g.fillStyle=INK;g.fill()}
+  else if(o.mouth==='~'){g.moveTo(-s*.12,s*.23);g.quadraticCurveTo(-s*.05,s*.17,0,s*.23);g.quadraticCurveTo(s*.05,s*.29,s*.12,s*.23);g.stroke()}
+  else{g.arc(0,s*.14,s*.14,.25,Math.PI-.25);g.stroke()}
+  g.restore()}
+function cap(t,a,b,s,y=965){const i=POP(t,a,.35),o=1-P(t,b-.25,.25);if(i<=0||o<=0)return;g.save();g.globalAlpha=Math.min(clamp(i*1.5),o);g.translate(960,y+(1-Math.min(i,1))*24);txt(s,0,0,68,INK,'center',700);g.restore()}
+function scene(t,a,b,f){if(t<a||t>=b)return;const u=t-a,d=b-a;g.save();const i=a===0?1:P(u,0,.3),o=1-P(u,d-.25,.25);g.globalAlpha=Math.min(i,o);f(u);g.restore()}
+function picture(x,y,s,o={}){for(let j=0;j<NY;j++)for(let i=0;i<NX;i++){if(o.only&&!o.only(j,i))continue;g.fillStyle=pic[j][i];g.fillRect(x+i*s,y+j*s,s+.6,s+.6)}}
+function frame(x,y,w,h,f){g.save();rr(x+10,y+14,w,h,34);g.fillStyle=INK;g.fill();rr(x,y,w,h,34);g.save();g.clip();g.fillStyle=W;g.fillRect(x,y,w,h);f();g.restore();g.lineWidth=10;g.strokeStyle=INK;rr(x,y,w,h,34);g.stroke();g.restore()}
+// ---------- scenes
+function s1(t){ // dive in
+  const w=1296,h=756,x=312,y=110,k=P(t,2.3,1.7),z=lerp(1,5.4,k),s=54,cx=10.5,cy=7.5;
+  frame(x,y,w,h,()=>{g.save();const fx=lerp(w/2,cx*s,k),fy=lerp(h/2,cy*s,k);g.translate(x+w/2,y+h/2);g.scale(z,z);g.translate(-fx,-fy);picture(0,0,s);
+    const a=P(t,3.3,.7);if(a>0){g.globalAlpha*=a;for(let j=4;j<11;j++)for(let i=5;i<16;i++){g.lineWidth=1.4;g.strokeStyle=INK;g.strokeRect(i*s,j*s,s,s);rr((i+.2)*s,(j+.26)*s,s*.6,s*.48,s*.14);g.fillStyle=W;g.fill();txt(num[j][i],(i+.5)*s,(j+.5)*s,s*.36)}}g.restore()});
+  cap(t,.15,2.6,'This photo is hiding a secret.');cap(t,3.1,6,'It’s made of numbers!');
+}
+function box(cx,by,w,h,o={}){const b=o.bulge||0;g.lineWidth=10;g.strokeStyle=INK;g.lineJoin='round';
+  g.beginPath();g.moveTo(cx-w/2,by-h);g.quadraticCurveTo(cx-w/2-b,by-h/2,cx-w/2,by);g.lineTo(cx+w/2,by);g.quadraticCurveTo(cx+w/2+b,by-h/2,cx+w/2,by-h);g.closePath();g.fillStyle=o.fill||'#E0913A';g.fill();g.stroke();
+  if(o.lid!==0){for(const d of[-1,1]){g.save();g.translate(cx+d*w/2,by-h);g.beginPath();g.moveTo(0,0);g.lineTo(d*w*.2,-h*.16);g.lineTo(d*w*.2-d*w*.42,-h*.2);g.lineTo(-d*w*.3,0);g.restore()}}}
+function s2(t){ // pour into the box
+  const r=rng(5),N=70,full=clamp((t-.4)/3);
+  const wob=Math.sin(t*22)*4*full;
+  for(let i=0;i<N;i++){const a=.1+i*.045,x0=960+(r()-.5)*760,sp=.55,u=(t-a)/sp,v=Math.floor(r()*80)+12,rot=(r()-.5)*1.2;if(u>0&&u<1){tile(lerp(x0,960+(x0-960)*.45,u),lerp(-60,600,u*u),92,{text:v,rot:rot*(1-u)})}}
+  // tiles piled on top
+  for(let i=0;i<9;i++){const k=POP(t,1.2+i*.2,.3);tile(700+i*65+(i%2?10:-8),560-(i%3)*34-26*full,92,{text:[47,52,61,38,55,49,72,50,44][i],rot:(i%3-1)*.2,k})}
+  box(960+wob,850,680,300,{bulge:90*full});
+  g.save();g.translate(960+wob,715);txt(Math.round(45e6*Math.pow(full,2)).toLocaleString('en-US'),0,0,104,W,'center',700);g.restore();
+  cap(t,.25,4,'One photo has 45 million of them. That’s a lot to pack!');
+}
+const GX=720,GY=330,GS=196,GG=214;
+function s3(t){ // the guess
+  const v=[[51,52,52],[51,53,null]];const wig=P(t,3.1,.3)*(1-P(t,5.2,.3));
+  for(let j=0;j<2;j++)for(let i=0;i<3;i++){if(v[j][i]===null)continue;const x=GX-GG+i*GG,y=GY+j*GG,hid=j===1&&i===1;
+    const k=POP(t,.2+(j*3+i)*.1);
+    if(!hid)tile(x,y,GS,{text:v[j][i],k,fill:wig>0?'#BDF0E8':W,rot:wig*Math.sin(t*9+i*2+j)*.05});
+    else{const f=clamp((t-6)/.5),open=f>.5,sx=Math.abs(Math.cos(f*Math.PI));tile(x,y,GS,{text:open?'53':'?',fill:open?W:CORAL,col:open?INK:W,k:k*(1+.04*Math.sin(t*6)*(1-f)),sx:Math.max(.04,sx)})}}
+  const ch=P(t,6.4,.3);
+  buddy(1370,560,250,t,{lx:-1,ly:t<3?0:-.4,mouth:t<3?'o':t<6?'':'',cheer:ch,tilt:t>3&&t<5?-.06:0});
+  const b=POP(t,3.6)*(1-P(t,9.6,.2));if(b>0){g.save();g.translate(1440,262);g.scale(b,b);rr(-150,-85,300,160,50);g.fillStyle=W;g.fill();g.lineWidth=9;g.strokeStyle=INK;g.stroke();g.beginPath();g.moveTo(-60,72);g.lineTo(-70,118);g.lineTo(-10,72);g.fillStyle=W;g.fill();g.beginPath();g.moveTo(-60,75);g.lineTo(-70,118);g.lineTo(-10,75);g.stroke();txt('52',0,-4,100,TEAL,'center',700);g.restore()}
+  const m=POP(t,6.9);if(m>0){g.save();g.translate(GX,GY+GG+196);g.scale(m,m);rr(-190,-46,380,92,46);g.fillStyle=CORAL;g.fill();g.lineWidth=8;g.strokeStyle=INK;g.stroke();txt('mistake: +1',0,0,56,W,'center',700);g.restore()}
+  cap(t,.4,3.1,'Can you guess the hidden number?');cap(t,3.3,6,'The neighbours help. Maybe 52?');cap(t,6.4,10,'It was 53. Only 1 off!');
+}
+const AX=10,AY=1,CN=9,RN=5; // part of the sky, next to the sun
+function wall(t,flipAt,cx0,cy0,s,back){for(let j=0;j<RN;j++)for(let i=0;i<CN;i++){const y=AY+j,x=AX+i,f=clamp((t-flipAt-(i+j*CN)*.055)/.35),n=num[y][x],e=n-guess(y,x),big=f>.5;
+  const showErr=back?!big:big;tile(cx0+i*s*1.07,cy0+j*s*1.07,s,{text:showErr?sign(e):n,fill:showErr?(e===0?SOFT:Math.abs(e)<4?'#FFC2BF':CORAL):(back&&big?pic[y][x]:W),col:showErr&&Math.abs(e)>=4?W:INK,sx:Math.max(.04,Math.abs(Math.cos(f*Math.PI))),k:back?1:POP(t,.05+(i+j)*.035),ts:showErr?.44:.5})}}
+function s4(t){const s=138;wall(t,1.6,960-4*s*1.07,160,s,false);cap(t,.3,3.9,'So we only write down the mistakes.');cap(t,4.2,8,'Big numbers become tiny ones!')}
+const code=e=>e===0?1:Math.abs(e)<=1?3:Math.abs(e)<=2?4:Math.abs(e)<=3?5:9;
+function chips(x,y,n,c,s=44){for(let i=0;i<n;i++){rr(x+i*(s+6),y-s/2,s,s,10);g.fillStyle=c;g.fill();g.lineWidth=5;g.strokeStyle=INK;g.stroke()}}
+const line=[];for(let j=0;j<4;j++)for(let i=1;i<8;i++){const y=AY+j+3,x=AX-8+i;const yy=1+j,xx=1+i+j;line.push(num[yy][xx]-guess(yy,xx))}
+function s5(t){
+  const A=1-P(t,3.7,.3),B=P(t,4.05,.4);
+  if(A>0){g.save();g.globalAlpha*=A;[['0',1],['+1',3],['−2',4],['+9',9]].forEach(([e,n],i)=>{const k=POP(t,.3+i*.45),y=190+i*170;if(k<=0)return;tile(560,y,132,{text:e,k,fill:i===0?SOFT:i===3?CORAL:'#FFC2BF',col:i===3?W:INK,ts:.46});const m=P(t,.5+i*.45,.35);g.save();g.beginPath();g.rect(680,y-60,700*m,120);g.clip();chips(700,y,n,TEAL);g.restore();});
+    const q=POP(t,2.2);if(q>0){g.save();g.translate(1010,190);g.scale(q,q);txt('lots of these!',0,0,54,INK);g.restore()}
+    const q2=POP(t,2.6);if(q2>0){g.save();g.translate(1380,700);g.scale(q2,q2);txt('hardly any',0,0,54,INK);g.restore()}g.restore()}
+  if(B>0){g.save();g.globalAlpha*=B;const n=line.length,per=48;
+    txt('before',250,170,54,INK,'left');const tot=n*7,now=line.reduce((a,e)=>a+code(e),0);
+    const draw=(count,y0,col)=>{for(let i=0;i<count;i++){const x=250+(i%per)*29.6,y=y0+Math.floor(i/per)*34;rr(x,y,24,26,6);g.fillStyle=col;g.fill();g.lineWidth=3;g.strokeStyle=INK;g.stroke()}};
+    draw(tot,220,W);txt('after',250,520,54,INK,'left');draw(Math.round(now*P(t,4.6,1.6)),570,TEAL);
+    buddy(1560,770,190,t,{lx:-1,cheer:P(t,6.1,.3)});g.restore()}
+  cap(t,.3,3.95,'Mistakes we see a lot get the shortest codes.');cap(t,4.3,8,'Now it all fits in less space.')}
+function s6(t){
+  const A=1-P(t,2.6,.25),B=P(t,2.85,.3);
+  if(A>0){g.save();g.globalAlpha*=A;const y=440;const a=[[420,'52',TEAL,W,'guess'],[960,'+1',CORAL,W,'mistake'],[1500,'53',W,INK,'the real number']];a.forEach(([x,s,f,c,l],i)=>{const k=POP(t,.3+i*.5);tile(x,y,230,{text:s,fill:f,col:c,k});if(k>0){g.save();g.globalAlpha*=clamp(k);txt(l,x,y+190,56,INK);g.restore()}});
+    if(t>.8)txt('+',690,y,150,INK);if(t>1.3)txt('=',1230,y,150,INK);g.restore()}
+  if(B>0){g.save();g.globalAlpha*=B;const s=54,n=Math.floor(clamp((t-2.95)/1.5)*NX*NY);frame(312,110,1296,756,()=>{picture(312,110,s,{only:(j,i)=>j*NX+i<n});});
+    const k=POP(t,4.5,.35);if(k>0){g.save();g.translate(960,488);g.rotate(-.08);g.scale(k,k);rr(-430,-80,860,160,36);g.fillStyle=TEAL;g.fill();g.lineWidth=10;g.strokeStyle=INK;g.stroke();txt('EXACTLY THE SAME',0,0,88,W,'center',700);g.restore()}g.restore()}
+  cap(t,.3,2.8,'To unpack, play it backwards.');cap(t,3.0,6,'Every single number comes back.')}
+function s7(t){const s=96,fr=Math.floor(t*6);const r=rng(100+fr);
+  frame(330,130,960,720,()=>{for(let j=0;j<8;j++)for(let i=0;i<10;i++){const v=Math.round(200+(r()-.5)*95);g.fillStyle=`rgb(${v},${v},${v+6})`;g.fillRect(330+i*s,130+j*s,s+1,s+1)}});
+  buddy(1510,520,240,t,{mouth:'~',lx:Math.sin(t*5),ly:-.2,tilt:.05*Math.sin(t*4)});for(let i=0;i<3;i++){const k=POP(t,.6+i*.25);if(k>0){g.save();g.translate(1410+i*100,290-(i%2)*36);g.rotate((i-1)*.2);g.scale(k,k);txt('?',0,0,130,CORAL,'center',700);g.restore()}}
+  cap(t,.2,4,'Why not smaller? Nobody can guess random speckles.')}
+function s8(t){const k=POP(t,.1,.5);g.save();g.translate(960,190);g.scale(k,k);txt('nefz',0,0,230,INK,'center',700);g.restore();
+  const a=P(t,.7,.4);g.save();g.globalAlpha*=a;const full=1180,x=370;txt('camera file',x,370,48,INK,'left');rr(x,405,full,88,22);g.fillStyle=W;g.fill();g.lineWidth=8;g.strokeStyle=INK;g.stroke();
+  txt('packed',x,560,48,INK,'left');const w=lerp(full,full*.78,P(t,1.2,.8));rr(x,595,w,88,22);g.fillStyle=TEAL;g.fill();g.stroke();g.restore();
+  const b=POP(t,2);if(b>0){g.save();g.translate(x+full*.78+150,640);g.scale(b,b);txt('−22%',0,0,84,CORAL,'center',700);g.restore()}
+  const c=POP(t,2.5,.35);if(c>0){g.save();g.globalAlpha*=clamp(c);txt('22% smaller than Nikon’s own file. Nothing lost.',960,800,66,INK,'center',700);txt('github.com/thanhphamvan/nikon-raw-compress',960,910,46,INK,'center',500);g.restore()}
+}
+const SC=[[0,6,s1],[6,10,s2],[10,20,s3],[20,28,s4],[28,36,s5],[36,42,s6],[42,46,s7],[46,52,s8]];
+window.renderAt=t=>{g.globalAlpha=1;g.fillStyle=Y;g.fillRect(0,0,1920,1080);for(const[a,b,f]of SC)scene(t,a,b===52?99:b,f)};
+</script></body></html>

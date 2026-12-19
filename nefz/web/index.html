@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta name="referrer" content="no-referrer">
+<title>nefz</title>
+<style>
+:root { color-scheme: dark; --bg: #1b1b1b; --panel: #262626; --line: #3a3a3a; --text: #e6e6e6; --dim: #a3a3a3; --accent: #f2c14e; --pick: #7bd88f; --reject: #ff7b72; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, sans-serif; }
+button { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--dim); }
+button:disabled { opacity: .4; cursor: default; }
+button[aria-pressed=true], button.main { background: var(--text); color: var(--bg); border-color: var(--text); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+header { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; padding: 10px 20px; background: var(--bg); border-bottom: 1px solid var(--line); }
+h1 { font-size: 16px; margin: 0; }
+.dim { color: var(--dim); }
+.row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.push { margin-left: auto; }
+#job { padding: 8px 20px; background: var(--panel); border-bottom: 1px solid var(--line); display: flex; gap: 14px; align-items: center; }
+#job progress { flex: 0 1 260px; accent-color: var(--accent); }
+#message { position: fixed; z-index: 9; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: 80vw; padding: 10px 16px; background: var(--text); color: var(--bg); border-radius: 8px; white-space: pre-line; }
+main { padding: 0 20px 60px; }
+section { margin: 0 -6px; padding: 0 6px 6px; content-visibility: auto; contain-intrinsic-size: auto 480px; }
+h2 { font-size: 15px; margin: 0 0 10px; padding-top: 20px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.tile { position: relative; padding: 0; overflow: hidden; text-align: left; }
+.tile img { display: block; width: 100%; aspect-ratio: 3/2; object-fit: contain; background: #111; }
+.tile.flag-1 img { opacity: .35; }
+.tile .cap { display: flex; justify-content: space-between; gap: 8px; padding: 5px 8px; font-size: 12px; }
+.tile .cap span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mark { position: absolute; top: 6px; left: 6px; padding: 1px 7px; border-radius: 4px; background: #111c; font-size: 12px; font-weight: 600; }
+.flag1 .mark { color: var(--pick); } .flag-1 .mark { color: var(--reject); }
+#viewer { position: fixed; inset: 0; z-index: 5; display: grid; grid-template-columns: 1fr 320px; background: #111; }
+#stage { overflow: auto; display: flex; min-width: 0; min-height: 0; cursor: zoom-in; }
+#stage img { margin: auto; width: 100%; height: 100%; object-fit: contain; }
+#stage.zoomed { cursor: grab; } #stage.zoomed img { width: auto; height: auto; max-width: none; flex: none; }
+aside { overflow: auto; padding: 16px; background: var(--bg); border-left: 1px solid var(--line); display: flex; flex-direction: column; gap: 16px; }
+aside h2 { margin: 0; padding: 0; overflow-wrap: anywhere; }
+aside h3 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--dim); }
+dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; } dt { color: var(--dim); } dd { margin: 0; overflow-wrap: anywhere; }
+dialog { max-width: 460px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
+dialog::backdrop { background: #000a; } dialog h2 { margin: 0 0 8px; } dialog label { display: block; margin: 8px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="folder"></h1>
+  <span id="summary" class="dim"></span>
+  <div class="row" id="filters" role="group" aria-label="Show"></div>
+  <div class="row push">
+    <button id="rescan">Rescan folder</button>
+    <button id="free" hidden></button>
+    <button id="compress" class="main"></button>
+  </div>
+</header>
+<div id="job" hidden><progress id="bar"></progress><span id="jobtext"></span><button id="stop">Stop</button></div>
+<main id="grid"></main>
+
+<div id="viewer" role="dialog" aria-label="Photo" hidden>
+  <div id="stage"><img id="photo" alt="" draggable="false"></div>
+  <aside>
+    <div class="row"><button id="prev" aria-label="Previous photo">←</button><button id="next" aria-label="Next photo">→</button><button id="zoom">Zoom (Z)</button><button id="close" class="push">Close</button></div>
+    <div><h2 id="name"></h2><div id="where" class="dim"></div></div>
+    <div><h3>Flag</h3><div class="row" id="flags" role="group" aria-label="Flag"></div></div>
+    <div><h3>Open raw in</h3><div class="row" id="editors"></div></div>
+    <div><h3>Raw file</h3><div id="rawstate" style="margin-bottom:8px"></div><div class="row"><button id="one"></button><button id="restore">Restore raw</button></div></div>
+    <div><h3>Photo details</h3><dl id="exif"></dl></div>
+  </aside>
+</div>
+
+<dialog id="ask">
+  <form method="dialog">
+    <h2 id="asktitle"></h2>
+    <p id="askfirst">Save your work in the editor first. If it changed the raw, the changed version is the one that's compressed.</p>
+    <p>Each compressed file is test-restored and compared with the raw before the raw is removed. JPGs stay as they are.</p>
+    <label><input type="radio" name="how" value="trash" checked> Move raws to the Trash. Space is freed when you empty it.</label>
+    <label><input type="radio" name="how" value="delete"> Delete raws permanently. Space is freed right away.</label>
+    <div class="row" style="justify-content:flex-end;margin-top:16px"><button value="cancel">Cancel</button><button class="main" value="go" id="go"></button></div>
+  </form>
+</dialog>
+<div id="message" role="status" hidden></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const FLAGS = [[1, 'Pick', 'p'], [-1, 'Reject', 'x'], [0, 'None', 'u']];
+const FILTERS = [['All', () => true], ['Picks', p => p.flag === 1], ['Rejects', p => p.flag === -1], ['No flag', p => !p.flag]];
+const BADGE = {raw: 'raw', compressed: 'compressed', restored: 'raw + compressed', unsupported: 'not supported'};
+let photos = [], shown = [], known = {}, filter = 0, current = -1, job = null, busy = false;
+
+const size = n => n >= 1e9 ? (n / 1e9).toFixed(2) + ' GB' : (n / 1e6).toFixed(1) + ' MB';
+const count = n => n + (n === 1 ? ' photo' : ' photos');
+function el(tag, props, ...kids) { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; }
+
+let messageTimer;
+function say(text) {
+  $('message').textContent = text; $('message').hidden = false;
+  clearTimeout(messageTimer); messageTimer = setTimeout(() => $('message').hidden = true, 8000);
+}
+async function get(path) {
+  const r = await fetch(path), data = await r.json();
+  if (!r.ok) throw Error(data.error);
+  return data;
+}
+async function post(action, body = {}) {
+  const r = await fetch(action, {method: 'POST', body: JSON.stringify(body)}), data = await r.json();
+  if (!r.ok) throw Error(data.error);
+  return data;
+}
+const guard = f => async (...a) => { try { await f(...a); } catch (e) { say(e.message); } };
+
+// --- grid
+
+function badge(p) { return p.state === 'compressed' ? `${Math.round(100 * (1 - p.packed / p.size))}% smaller` : BADGE[p.state]; }
+function dress(tile, p) {
+  const flag = FLAGS.find(f => f[0] === p.flag && p.flag);
+  tile.className = 'tile flag' + (p.flag || 0);
+  tile.querySelector('.mark').hidden = !flag;
+  tile.querySelector('.mark').textContent = flag ? flag[1] : '';
+  tile.setAttribute('aria-label', `${p.name}, ${badge(p)}${flag ? ', ' + flag[1] : ''}`);
+}
+function draw() {
+  shown = photos.filter(FILTERS[filter][1]);
+  const days = new Map();
+  shown.forEach((p, i) => {
+    const day = (p.taken || '').slice(0, 10).replaceAll(':', '-');
+    if (!days.has(day)) days.set(day, []);
+    const tile = el('button', {onclick: () => view(i)},
+      el('img', {src: 'thumb/' + p.id, loading: 'lazy', alt: ''}), el('span', {className: 'mark'}),
+      el('span', {className: 'cap'}, el('span', {}, p.name), el('span', {className: 'dim', title: p.note || ''}, badge(p))));
+    tile.dataset.i = i;
+    dress(tile, p);
+    days.get(day).push(tile);
+  });
+  $('grid').replaceChildren(...[...days].map(([day, tiles]) => {
+    const d = new Date(day + 'T12:00');
+    const title = isNaN(d) ? 'No date' : d.toLocaleDateString(undefined, {weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'});
+    return el('section', {}, el('h2', {}, title + ' ', el('span', {className: 'dim'}, count(tiles.length))), el('div', {className: 'grid'}, ...tiles));
+  }));
+  if (!shown.length) $('grid').append(el('p', {className: 'dim'}, photos.length ? 'No photos with this flag.' : 'No Nikon or Fujifilm raw files in this folder.'));
+  $('filters').replaceChildren(...FILTERS.map(([name, test], i) => {
+    const b = el('button', {onclick: () => { filter = i; draw(); }}, `${name} ${photos.filter(test).length}`);
+    b.setAttribute('aria-pressed', i === filter);
+    return b;
+  }));
+  const packed = photos.filter(p => p.state === 'compressed');
+  const saved = packed.reduce((n, p) => n + p.size - p.packed, 0);
+  $('summary').textContent = count(photos.length) + (saved ? `, ${packed.length} compressed, ${size(saved)} saved` : '');
+  buttons();
+}
+const inState = s => shown.filter(p => p.state === s).map(p => p.id);
+function buttons() {
+  const raw = inState('raw').length, back = inState('restored').length, running = !!job?.running;
+  $('compress').textContent = raw ? `Compress ${count(raw)}…` : 'Nothing to compress';
+  $('compress').disabled = !raw || running;
+  $('free').hidden = !back;
+  $('free').disabled = running;
+  $('free').textContent = `Free up space (${back})…`;
+  if (current >= 0) panel();
+}
+async function load() {
+  const data = await get('photos');
+  const open = shown[current]?.id;
+  photos = data.photos.sort((a, b) => (b.taken || '').slice(0, 10).localeCompare((a.taken || '').slice(0, 10)) || (a.taken || '').localeCompare(b.taken || '') || a.id - b.id);
+  known = data.editors;
+  $('folder').textContent = data.folder;
+  if (open === undefined) return draw();
+  // keep the viewer on its photo and its list, only with fresh data
+  const fresh = new Map(photos.map(p => [p.id, p])), list = shown.map(p => fresh.get(p.id) || p);
+  draw(); shown = list; panel();
+}
+
+// --- compressing
+
+function ask(ids, finished) {
+  const back = shown.some(p => p.id === ids[0] && p.state === 'restored');
+  $('asktitle').textContent = back ? `Free up space from ${count(ids.length)}?` : `Compress ${count(ids.length)}?`;
+  $('go').textContent = back ? 'Free up space' : 'Compress';
+  $('askfirst').hidden = !back;
+  $('ask').returnValue = '';
+  $('ask').onclose = guard(async () => {
+    if ($('ask').returnValue !== 'go') return;
+    const remove = new FormData($('ask').querySelector('form')).get('how') === 'delete';
+    await post('compress', {ids, delete: remove, finished});
+    watch();
+  });
+  $('ask').querySelector('[value=trash]').checked = true;
+  $('ask').showModal();
+}
+let watching = false;
+async function watch() {
+  if (watching) return;
+  watching = true;
+  try {
+    let was = false, done = -1;
+    while (true) {
+      job = await get('batch');
+      $('job').hidden = !job.running;
+      $('bar').max = job.total; $('bar').value = job.done;
+      $('jobtext').textContent = `${job.done} of ${count(job.total)} done, ${size(job.saved)} saved` + (job.failed.length ? `, ${job.failed.length} kept as raw` : '');
+      if (job.done !== done && done >= 0 && job.running && job.done % 10 === 0) await load();
+      done = job.done;
+      if (!job.running) break;
+      was = true;
+      buttons();
+      await new Promise(r => setTimeout(r, 700));
+    }
+    if (was || job.done) {
+      await load();
+      if (was) say(`${job.done} of ${count(job.total)} done, ${size(job.saved)} saved${job.deleted ? '' : ' once you empty the Trash'}.`
+        + (job.failed.length ? `\nKept as raw:\n${job.failed.slice(0, 5).join('\n')}` + (job.failed.length > 5 ? `\nand ${job.failed.length - 5} more` : '') : ''));
+    }
+  } catch (e) { say(e.message); }
+  watching = false;
+  $('stop').disabled = false;
+}
+$('compress').onclick = () => ask(inState('raw'), false);
+$('free').onclick = () => ask(inState('restored'), true);
+$('stop').onclick = guard(async () => { await post('stop'); $('stop').disabled = true; say('Stopping after the photos being worked on.'); });
+$('rescan').onclick = guard(async () => { $('rescan').disabled = true; try { await post('rescan'); await load(); } finally { $('rescan').disabled = false; } });
+
+// --- one photo
+
+function view(i) {
+  if (i < 0 || i >= shown.length) return;
+  current = i;
+  const p = shown[i], img = $('photo');
+  zoom(false);
+  $('viewer').hidden = false; document.body.style.overflow = 'hidden';
+  img.alt = p.name; img.src = 'thumb/' + p.id; delete img.dataset.full;
+  const full = new Image();
+  full.onload = () => { if (shown[current]?.id === p.id) { img.src = full.src; img.dataset.full = 1; } };
+  full.onerror = () => { if (shown[current]?.id === p.id) say("This photo's picture can't be read."); };
+  full.src = 'full/' + p.id;
+  panel();
+  $('exif').replaceChildren();
+  get('exif/' + p.id).then(rows => {
+    if (shown[current]?.id === p.id) $('exif').replaceChildren(...rows.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
+  }).catch(e => say(e.message));
+}
+function panel() {
+  const p = shown[current];
+  $('name').textContent = p.name; $('where').textContent = p.folder === '.' ? '' : p.folder;
+  $('prev').disabled = current === 0; $('next').disabled = current === shown.length - 1;
+  $('flags').replaceChildren(...FLAGS.map(([v, name, key]) => {
+    const b = el('button', {onclick: () => flag(current, v)}, `${name} (${key.toUpperCase()})`);
+    b.setAttribute('aria-pressed', (p.flag || 0) === v);
+    return b;
+  }));
+  $('editors').replaceChildren(...Object.entries(known).map(([name, there]) =>
+    el('button', {disabled: !there || busy, title: there ? '' : 'Not installed', onclick: () => act(`Opening in ${name}…`, 'open', {photo_id: p.id, editor: name})}, name)));
+  $('rawstate').textContent = {
+    raw: `${size(p.size)}, not compressed`,
+    compressed: `${size(p.size)} compressed to ${size(p.packed || 0)}`,
+    restored: `${size(p.size)}, restored next to its ${size(p.packed || 0)} compressed file`,
+    unsupported: `${size(p.size)}, kept as it is: ${p.note}`,
+  }[p.state];
+  $('one').hidden = !['restored', 'raw'].includes(p.state);
+  $('one').textContent = p.state === 'restored' ? 'Free up space…' : 'Compress…';
+  $('one').disabled = busy || !!job?.running;
+  $('restore').hidden = p.state !== 'compressed';
+  $('restore').disabled = busy;
+}
+async function act(text, action, body) {
+  busy = true; panel(); say(text);
+  try { await post(action, body); $('message').hidden = true; } catch (e) { say(e.message); }
+  busy = false;
+  await guard(load)();
+}
+$('one').onclick = () => ask([shown[current].id], true);
+$('restore').onclick = () => act('Restoring…', 'restore', {photo_id: shown[current].id});
+const flag = guard(async (i, v) => {
+  const p = shown[i];
+  await post('flag', {photo_id: p.id, flag: v});
+  p.flag = v;
+  const tile = document.querySelector(`.tile[data-i="${i}"]`);
+  if (tile) dress(tile, p);
+  if (current >= 0) panel();
+});
+function zoom(on, x = .5, y = .5) {
+  const stage = $('stage'), img = $('photo');
+  if (on && !img.dataset.full) return;
+  stage.classList.toggle('zoomed', on);
+  img.style.width = on ? img.naturalWidth / devicePixelRatio + 'px' : ''; // one picture pixel per screen pixel
+  if (on) stage.scrollTo(x * stage.scrollWidth - stage.clientWidth / 2, y * stage.scrollHeight - stage.clientHeight / 2);
+}
+function close() {
+  const tile = document.querySelector(`.tile[data-i="${current}"]`);
+  current = -1; $('viewer').hidden = true; document.body.style.overflow = ''; $('photo').removeAttribute('src');
+  tile?.scrollIntoView({block: 'nearest'}); tile?.focus({preventScroll: true});
+  const i = tile && shown[tile.dataset.i]?.id;
+  draw();
+  if (i) document.querySelector(`.tile[data-i="${shown.findIndex(p => p.id === i)}"]`)?.focus();
+}
+$('prev').onclick = () => view(current - 1);
+$('next').onclick = () => view(current + 1);
+$('close').onclick = close;
+$('zoom').onclick = () => zoom(!$('stage').classList.contains('zoomed'));
+let drag = null;
+$('stage').onpointerdown = e => { drag = {x: e.clientX, y: e.clientY, l: $('stage').scrollLeft, t: $('stage').scrollTop, moved: false}; };
+$('stage').onpointermove = e => {
+  if (!drag || !e.buttons) return;
+  if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4) drag.moved = true;
+  $('stage').scrollTo(drag.l + drag.x - e.clientX, drag.t + drag.y - e.clientY);
+};
+$('stage').onclick = e => {
+  if (drag?.moved) return;
+  if ($('stage').classList.contains('zoomed')) return zoom(false);
+  // where in the picture the click was, allowing for the empty bars around it
+  const img = $('photo'), r = img.getBoundingClientRect(), s = Math.min(r.width / img.naturalWidth, r.height / img.naturalHeight);
+  const at = (v, full, box) => Math.min(1, Math.max(0, (v - (box - full * s) / 2) / (full * s)));
+  zoom(true, at(e.clientX - r.left, img.naturalWidth, r.width), at(e.clientY - r.top, img.naturalHeight, r.height));
+};
+
+document.onkeydown = e => {
+  if ($('ask').open || e.metaKey || e.ctrlKey || e.altKey) return;
+  const open = current >= 0, tile = document.activeElement?.closest?.('.tile');
+  const i = open ? current : tile ? +tile.dataset.i : -1;
+  const key = e.key.toLowerCase(), f = FLAGS.find(f => f[2] === key);
+  if (f && i >= 0) flag(i, f[0]);
+  else if (key === 'arrowleft' || key === 'arrowright') {
+    const to = i + (key === 'arrowright' ? 1 : -1);
+    if (open) view(to); else document.querySelector(`.tile[data-i="${Math.max(0, to)}"]`)?.focus();
+  }
+  else if (open && key === 'z') $('zoom').click();
+  else if (open && key === 'escape') close();
+  else return;
+  e.preventDefault();
+};
+
+guard(load)().then(watch);
+</script>
+</body>
+</html>

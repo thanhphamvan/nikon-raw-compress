@@ -1,0 +1,37 @@
+[project]
+name = "nefz"
+version = "0.1.0"
+description = "Lossless compression and a gallery for Nikon and Fujifilm raw photos"
+requires-python = ">=3.12"
+dependencies = [
+    "pillow>=12",
+    "pywebview>=6",
+    "send2trash>=2",
+]
+
+[project.scripts]
+nefz = "nefz.cli:main"
+
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[tool.maturin]
+manifest-path = "core/Cargo.toml"
+module-name = "nefz._core"
+python-source = "."
+python-packages = ["nefz"]
+features = ["python"]
+
+[tool.uv]
+# rebuild when the Rust code changes
+cache-keys = [{ file = "pyproject.toml" }, { file = "core/Cargo.toml" }, { file = "core/src/*.rs" }]
+
+[dependency-groups]
+# raw_codec.py, the Python prototype the Rust core is checked against
+dev = [
+    "imagecodecs>=2026.11.11",
+    "numba>=0.68.1",
+    "numpy>=2.5.5",
+    "pytest>=9",
+]

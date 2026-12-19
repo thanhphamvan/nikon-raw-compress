@@ -1,0 +1,22 @@
+# photos and anything made from them never belong in this repo
+samples/*
+!samples/README.md
+*.[nN][eE][fF]
+*.[rR][aA][fF]
+*.[rR][wW]2
+*.nefz
+*.[jJ][pP][gG]
+*.[jJ][pP][eE][gG]
+*.sqlite*
+compress-logs/
+trial-reports/
+
+# build output
+.venv/
+__pycache__/
+.pytest_cache/
+core/target/
+*.so
+*.pyd
+docs/video/work/
+.DS_Store
