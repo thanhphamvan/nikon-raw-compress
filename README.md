@@ -1,12 +1,12 @@
 # nefz
 
-**Makes raw photos from Nikon and Fujifilm cameras smaller, and gives back exactly the same file.**
+**Makes Nikon raw photos smaller, and gives back exactly the same file.**
 
 ![A cartoon that explains how nefz guesses each number in a photo and stores only its mistakes](docs/explainer.gif)
 
 <sub>[Watch it as a video, with sound](docs/explainer.mp4) (52 seconds)</sub>
 
-Storage keeps getting more expensive, and raw photos are big. `nefz` packs a Nikon raw (`.NEF`) about **22% smaller** than the camera does. It's lossless: when you unpack it, every byte is back, so it's the same file with the same checksum. Fujifilm GFX raws (`.RAF`) get about 6% smaller.
+Storage keeps getting more expensive, and raw photos are big. `nefz` packs a Nikon raw (`.NEF`) about **22% smaller** than the camera does. It's lossless: when you unpack it, every byte is back, so it's the same file with the same checksum.
 
 > **Who is this for?** Someone who's broke, can't buy another drive at today's prices, and is desperate to squeeze out every last byte to make room for new photos, **without losing anything from the old ones**. If you can afford more storage, buy more storage. It's simpler.
 
@@ -30,7 +30,7 @@ The cartoon simplifies a few things. Real numbers go up to 16,383, a real guess 
 ## Results
 
 <!-- results -->
-Measured on 79 random photos from a real library. Every one was restored and matched its original byte for byte.
+Measured on 55 random Nikon photos from a real library. Every one was restored and matched its original byte for byte.
 
 | Camera | ISO | Smaller by |
 |---|---|---|
@@ -39,11 +39,12 @@ Measured on 79 random photos from a real library. Every one was restored and mat
 | | 401–1600 | 17.2% |
 | | 1601–6400 | 13.3% |
 | | above 6400 | 12.4% |
-| Fujifilm GFX100RF | all | 5.6% |
 
 On an M1 Pro, a 56 MB Z 8 photo takes 2.3 s to compress, including a full test restore, and 1.1 s to restore.
 
-**What it can't shrink:** Nikon High Efficiency raws (HE, HE★), Fujifilm X-Trans raws, and lossy or uncompressed raws. It recognises those and leaves them as they are.
+**What it can't shrink:** Nikon High Efficiency raws (HE, HE★), and lossy or uncompressed raws. It recognises those and leaves them as they are.
+
+> **A note on Fuji:** I happen to have a Fuji camera too (a GFX100RF), so I extended the project to its lossless `.RAF` files. It works, but the benefit is low: about 6%, because Fuji's own compression is already good.
 
 ## Use it
 
@@ -153,7 +154,7 @@ The code for this is short: [`core/src/tiff.rs`](core/src/tiff.rs) reads the tag
 
 | Where | What |
 |---|---|
-| `core/` | The codec, in Rust. `nikon.rs` and `fuji.rs` undo and redo the camera's coding, `pixel.rs` predicts and codes pixels, `container.rs` reads and writes `.nefz` |
+| `core/` | The codec, in Rust. `nikon.rs` undoes and redoes the camera's coding (`fuji.rs` does it for Fuji), `pixel.rs` predicts and codes pixels, `container.rs` reads and writes `.nefz` |
 | `nefz/` | The Python app. `library.py` handles files safely, `cli.py` is the command, `app.py` and `web/` are the gallery |
 | `compress_drive.py` | The script for whole drives |
 | `raw_codec.py` | The first Python prototype. The documentation's examples use it |
@@ -174,7 +175,7 @@ Rules worth keeping:
 - **An original is only removed after its archive was read back and compared.** If you touch `Library.compress` or `compress_drive.py`, run all tests.
 - **Never commit photos.** `.gitignore` blocks raws, JPEGs, `.nefz` files and logs.
 
-**Adding a camera:** teach `info` in `nikon.rs` or `fuji.rs` to recognise it, and make `encode(decode(x))` give back exactly `x`. The prediction after that works for any sensor with a 2 × 2 colour pattern.
+**Adding a camera:** teach `info` in `nikon.rs` to recognise it, and make `encode(decode(x))` give back exactly `x`. The prediction after that works for any sensor with a 2 × 2 colour pattern.
 
 ## Benchmark
 
@@ -190,7 +191,6 @@ It only reads your photos. For each one it prints the size saved, the time to co
 camera                      ISO      MB  smaller  compress  restore  same bytes
 NIKON Z f                   320    28.4    24.0%    2.32 s   0.99 s  yes
 NIKON Z f                   640    30.4    20.2%    1.48 s   0.64 s  yes
-GFX100RF                   3200   125.7     4.8%    8.39 s   2.65 s  yes
 ```
 
 For numbers you can compare:
